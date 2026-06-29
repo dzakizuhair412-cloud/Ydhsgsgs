@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Modern Futsal 3v3 - Champion Edition</title>
+    <style>
+        body {
+            margin: 0; padding: 0;
+            background-color: #11141a;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            color: white;
+            display: flex; flex-direction: column; align-items: center;
+            touch-action: manipulation;
+            user-select: none; -webkit-user-select: none;
+        }
+
+        #hud {
+            display: flex; justify-content: space-between; align-items: center;
+            width: 95%; max-width: 800px; padding: 8px 0; font-size: 16px; font-weight: bold;
+        }
+
+        .score-board { 
+            background: #1c2230; padding: 6px 18px; border-radius: 8px; 
+            border: 2px solid #2c3e50;
+        }
+
+        #timer { background: #e74c3c; padding: 6px 12px; border-radius: 8px; }
+        #btn-pause { background: #f1c40f; color: black; border: none; padding: 6px 12px; font-weight: bold; cursor: pointer; border-radius: 8px; }
+
+        #game-container { position: relative; width: 100%; max-width: 800px; }
+
+        canvas {
+            background-color: #5dade2;
+            border: 2px solid #333; border-radius: 12px;
+            width: 100%; height: auto;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            display: block;
+        }
+
+        #status-display {
+            position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 16px; font-weight: bold; background: rgba(28, 34, 48, 0.95); 
+            padding: 10px 20px; border-radius: 8px; text-align: center; pointer-events: none; 
+            border: 2px solid #34495e; width: 65%; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            z-index: 5;
+        }
+
+        #mobile-controls {
+            display: flex; justify-content: space-between; align-items: center;
+            width: 95%; max-width: 800px; margin-top: 15px; margin-bottom: 15px;
+            height: 140px; position: relative;
+        }
+
+        #joystick-container {
+            width: 120px; height: 120px; background: rgba(255,255,255,0.1);
+            border: 3px solid rgba(255,255,255,0.4); border-radius: 50%;
+            position: relative; display: flex; justify-content: center; align-items: center;
+        }
+        #joystick-handle {
+            width: 50px; height: 50px; background: rgba(255,255,255,0.7);
+            border-radius: 50%; position: absolute; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        #action-buttons { display: flex; flex-direction: column; gap: 8px; }
+        .action-btn {
+            width: 140px; height: 48px; background: #3498db; color: white; border: none;
+            font-size: 13px; font-weight: bold; border-radius: 24px; border-bottom: 4px solid #2980b9;
+        }
+        .action-btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+        #mobile-btn-k { background: #e67e22; border-bottom: 4px solid #d35400; }
+
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 10; }
+        .hidden { display: none !important; }
+        .modal-content { background: #1c2230; padding: 25px; border-radius: 12px; width: 90%; max-width: 440px; text-align: center; border: 2px solid #34495e; }
+        .strategy-section { display: flex; flex-direction: column; gap: 12px; margin: 15px 0; }
+        .box { background: #242c3e; padding: 12px; border-radius: 8px; text-align: left; border: 1px solid #34495e; }
+        select { width: 100%; padding: 8px; margin-top: 5px; background: #1c2230; color: white; border: 1px solid #34495e; border-radius: 4px; font-weight: bold; }
+        .btn-sub { background: #f1c40f; color: black; border: none; padding: 8px; font-weight: bold; border-radius: 6px; width: 100%; margin-top: 10px; cursor: pointer; }
+        .btn-resume { background: #2ecc71; color: white; border: none; padding: 12px; font-size: 16px; font-weight: bold; border-radius: 8px; width: 100%; cursor: pointer; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div class="score-board">
+            <span id="team-name" style="color: #3498db;">KITA</span> 
+            <span id="score">0 - 0</span> 
+            <span id="enemy-name" style="color: #e74c3c;">BOT</span>
+        </div>
+        <div id="timer">04:00</div>
+        <button id="btn-pause" onclick="togglePause()">TAKTIK</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="futsalCanvas" width="800" height="500"></canvas>
+        <div id="status-display">PERTANDINGAN DIMULAI</div>
+    </div>
+
+    <div id="mobile-controls">
+        <div id="joystick-container">
+            <div id="joystick-handle"></div>
+        </div>
+        <div id="action-buttons">
+            <button id="mobile-btn-j" class="action-btn">PASS / SWITCH</button>
+            <button id="mobile-btn-k" class="action-btn">SHOOT / TACKLE</button>
+        </div>
+    </div>
+
+    <div id="tactics-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2 style="margin-top:0; color:#f1c40f;">TAKTIK & PERGANTIAN</h2>
+            <hr style="border: 1px solid #34495e;">
+            <div class="strategy-section">
+                <div class="box">
+                    <h3 style="margin:0 0 8px 0; font-size:14px; color:#3498db;">Substitusi Pemain (Skuad 7)</h3>
+                    <label style="font-size:12px;">Tarik Keluar (Lapangan):</label>
+                    <select id="sub-out"></select>
+                    <div style="height: 8px;"></div>
+                    <label style="font-size:12px;">Masukkan (Cadangan):</label>
+                    <select id="sub-in"></select>
+                    <button class="btn-sub" onclick="lakukanSubstitusi()">Konfirmasi Pergantian</button>
+                </div>
+            </div>
+            <button class="btn-resume" onclick="togglePause()">KEMBALI KE LAPANGAN</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("futsalCanvas");
+        const ctx = canvas.getContext("2d");
+
+        const FIELD_LEFT = 50;
+        const FIELD_RIGHT = 750;
+        const FIELD_TOP = 20;
+        const FIELD_BOTTOM = 480;
+
+        // Skuad Kita (Biru)
+        let myTeam = [
+            { id: 1, name: "Andi", role: "DEF", x: 250, y: 250, spd: 4.2, color: '#3498db', status: "lineup", lastDx: 1, lastDy: 0 },
+            { id: 2, name: "Budi", role: "WING", x: 380, y: 140, spd: 4.6, color: '#3498db', status: "lineup", lastDx: 1, lastDy: 0 },
+            { id: 3, name: "Candra", role: "ST", x: 420, y: 250, spd: 4.9, color: '#3498db', status: "lineup", lastDx: 1, lastDy: 0 },
+            { id: 4, name: "Dedi", role: "DEF", spd: 4.2, color: '#3498db', status: "bench", lastDx: 1, lastDy: 0 },
+            { id: 5, name: "Eko", role: "WING", spd: 4.5, color: '#3498db', status: "bench", lastDx: 1, lastDy: 0 },
+            { id: 6, name: "Fajar", role: "ST", spd: 5.0, color: '#3498db', status: "bench", lastDx: 1, lastDy: 0 },
+            { id: 7, name: "Gani", role: "DEF", spd: 4.3, color: '#3498db', status: "bench", lastDx: 1, lastDy: 0 }
+        ];
+
+        // Tim Lawan (Merah) - Speed dinaikkan sedikit agar lebih kompetitif
+        let enemyTeam = [
+            { name: "Bot 1", x: 600, y: 250, spd: 3.8, role: "DEF", color: '#e74c3c', lastDx: -1, lastDy: 0 },
+            { name: "Bot 2", x: 480, y: 160, spd: 4.2, role: "WING", color: '#e74c3c', lastDx: -1, lastDy: 0 },
+            { name: "Bot 3", x: 480, y: 340, spd: 4.2, role: "ST", color: '#e74c3c', lastDx: -1, lastDy: 0 }
+        ];
+
+        let ball = { x: 400, y: 250, vx: 0, vy: 0, radius: 7, holder: null };
+
+        let isPaused = false;
+        let bolaAktif = false;
+        let gameTimer = 4 * 60 * 60; 
+        let scoreKita = 0; let scoreLawan = 0;
+        let playerControlledIndex = 2; 
+
+        let countdownTimer = 90; 
+        let isCountdown = true;
+        let giliranKickOff = "kita"; 
+
+        let power = 0;
+        let isChargingPass = false;
+        let isChargingShoot = false;
+        const MAX_POWER = 100;
+
+        let joystickVector = { x: 0, y: 0 };
+        let isJoystickActive = false;
+
+        // Setup Joystick Virtual
+        const joystickContainer = document.getElementById('joystick-container');
+        const joystickHandle = document.getElementById('joystick-handle');
+        const joystickRect = joystickContainer.getBoundingClientRect();
+        const centerX = joystickRect.width / 2;
+        const centerY = joystickRect.height / 2;
+        const maxRadius = joystickRect.width / 2;
+
+        joystickHandle.style.left = `${centerX - 25}px`;
+        joystickHandle.style.top = `${centerY - 25}px`;
+
+        joystickContainer.addEventListener('touchstart', handleJoystickMove, {passive: false});
+        joystickContainer.addEventListener('touchmove', handleJoystickMove, {passive: false});
+        joystickContainer.addEventListener('touchend', () => {
+            isJoystickActive = false;
+            joystickVector = { x: 0, y: 0 };
+            joystickHandle.style.left = `${centerX - 25}px`;
+            joystickHandle.style.top = `${centerY - 25}px`;
+        });
+
+        function handleJoystickMove(e) {
+            e.preventDefault();
+            isJoystickActive = true;
+            const touch = e.touches[0];
+            const bound = joystickContainer.getBoundingClientRect();
+            
+            let touchX = touch.clientX - bound.left;
+            let touchY = touch.clientY - bound.top;
+
+            let deltaX = touchX - centerX;
+            let deltaY = touchY - centerY;
+            let distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+
+            if (distance > maxRadius) {
+                deltaX = (deltaX / distance) * maxRadius;
+                deltaY = (deltaY / distance) * maxRadius;
+                distance = maxRadius;
+            }
+
+            joystickHandle.style.left = `${centerX + deltaX - 25}px`;
+            joystickHandle.style.top = `${centerY + deltaY - 25}px`;
+
+            joystickVector.x = deltaX / maxRadius;
+            joystickVector.y = deltaY / maxRadius;
+        }
+
+        // Action Buttons Mobile
+        document.getElementById('mobile-btn-j').addEventListener('touchstart', (e) => {
+            e.preventDefault(); if (isCountdown || isPaused) return;
+            let lineup = myTeam.filter(p => p.status === "lineup");
+            let userPlayer = lineup[playerControlledIndex];
+            if (ball.holder === userPlayer) isChargingPass = true;
+            else playerControlledIndex = (playerControlledIndex + 1) % 3;
+        });
+        document.getElementById('mobile-btn-j').addEventListener('touchend', (e) => { e.preventDefault(); releasePass(); });
+
+        document.getElementById('mobile-btn-k').addEventListener('touchstart', (e) => {
+            e.preventDefault(); if (isCountdown || isPaused) return;
+            let lineup = myTeam.filter(p => p.status === "lineup");
+            let userPlayer = lineup[playerControlledIndex];
+            if (ball.holder === userPlayer) isChargingShoot = true;
+            else lakukanTackle(userPlayer);
+        });
+        document.getElementById('mobile-btn-k').addEventListener('touchend', (e) => { e.preventDefault(); releaseShoot(); });
+
+        function releasePass() {
+            if (!isChargingPass) return; isChargingPass = false;
+            let lineup = myTeam.filter(p => p.status === "lineup");
+            let userPlayer = lineup[playerControlledIndex];
+            let teman = lineup.filter((p, idx) => idx !== playerControlledIndex);
+            
+            let targetTeman = teman[0];
+            let dist1 = Math.sqrt((teman[0].x - userPlayer.x)**2 + (teman[0].y - userPlayer.y)**2);
+            let dist2 = Math.sqrt((teman[1].x - userPlayer.x)**2 + (teman[1].y - userPlayer.y)**2);
+            if(dist2 < dist1) targetTeman = teman[1];
+
+            ball.holder = null;
+            let pMod = (power / MAX_POWER) * 6 + 5; 
+            let dx = targetTeman.x - ball.x; let dy = targetTeman.y - ball.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            ball.vx = (dx / dist) * pMod; ball.vy = (dy / dist) * pMod;
+            power = 0; bolaAktif = true;
+        }
+
+        function releaseShoot() {
+            if (!isChargingShoot) return; isChargingShoot = false;
+            ball.holder = null;
+            let pMod = (power / MAX_POWER) * 9 + 7; 
+            ball.vx = pMod; ball.vy = (250 - ball.y) * 0.03;
+            power = 0; bolaAktif = true;
+        }
+
+        function lakukanTackle(userPlayer) {
+            let dx = ball.x - userPlayer.x; let dy = ball.y - userPlayer.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            if(dist < 60) {
+                userPlayer.x += (dx/dist) * 15; userPlayer.y += (dy/dist) * 15;
+                if(dist < 22 && ball.holder) { ball.holder = userPlayer; }
+            }
+        }
+
+        // Taktik Posisi & Pergerakan Dinamis Mencari Ruang
+        function updateAI() {
+            let lineup = myTeam.filter(p => p.status === "lineup");
+            let timKitaKuasaiBola = lineup.includes(ball.holder);
+            let lawanKuasaiBola = enemyTeam.includes(ball.holder);
+            let waktuSkrg = Date.now();
+
+            // 1. Pergerakan Dinamis Pemain Kita (Mencari Ruang)
+            lineup.forEach((p, idx) => {
+                if (idx === playerControlledIndex) return;
+
+                if (timKitaKuasaiBola) {
+                    if (p.role === "ST") {
+                        // Membuat striker bergerak maju-mundur dinamis mencari celah di depan gawang lawan
+                        let swingX = Math.sin(waktuSkrg * 0.0015) * 30;
+                        p.targetX = Math.max(ball.x + 90, 570) + swingX; 
+                        p.targetY = 250 + Math.cos(waktuSkrg * 0.002) * 45;
+                    } else if (p.role === "WING") {
+                        // Sayap melebar secara dinamis mengikuti alur bola untuk umpan silang
+                        p.targetX = ball.x + 30 + Math.sin(waktuSkrg * 0.001) * 20; 
+                        p.targetY = (ball.y > 250) ? 100 + Math.cos(waktuSkrg * 0.001)*30 : 400 + Math.sin(waktuSkrg * 0.001)*30; 
+                    } else if (p.role === "DEF") {
+                        p.targetX = Math.max(ball.x - 140, FIELD_LEFT + 80); p.targetY = 250;
+                    }
+                } else {
+                    // Posisi Bertahan Terstruktur
+                    if (p.role === "DEF") { p.targetX = FIELD_LEFT + 120; p.targetY = ball.y; }
+                    else if (p.role === "WING") { p.targetX = ball.x - 50; p.targetY = 130; }
+                    else if (p.role === "ST") { p.targetX = ball.x - 30; p.targetY = 370; }
+                }
+
+                let dx = p.targetX - p.x; let dy = p.targetY - p.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist > 10) {
+                    let moveX = (dx/dist) * (p.spd * 0.55); let moveY = (dy/dist) * (p.spd * 0.55);
+                    p.x += moveX; p.y += moveY;
+                    p.lastDx = moveX; p.lastDy = moveY;
+                }
+            });
+
+            // 2. Pergerakan Lawan Jago (Bisa Intersept & Langsung Kick Gol)
+            enemyTeam.forEach((bot, idx) => {
+                if (lawanKuasaiBola) {
+                    if (ball.holder === bot) {
+                        bot.targetX = FIELD_LEFT + 15; bot.targetY = 250;
+                        
+                        // FIX BUG: Jika bot pembawa bola sudah mendekati kotak penalti kita, langsung lakukan SHOOT KERAS (bukan macet)
+                        if (bot.x < FIELD_LEFT + 240) {
+                            ball.holder = null; 
+                            ball.vx = -10; // Tendangan kencang mengarah gawang
+                            ball.vy = (250 - ball.y) * 0.05 + (Math.random() * 2 - 1);
+                            bolaAktif = true;
+                        }
+                    } else {
+                        // Bot lawan menyebar mencari ruang menyerang
+                        bot.targetX = ball.x + 100; 
+                        bot.targetY = (idx === 1) ? 120 + Math.sin(waktuSkrg*0.002)*20 : 380 + Math.cos(waktuSkrg*0.002)*20;
+                    }
+                } else {
+                    // LOGIKA INTERSEPT: Lawan otomatis memotong bola bebas atau pass terobosan yang melintas dekat mereka
+                    let distKeBola = Math.sqrt((ball.x - bot.x)**2 + (ball.y - bot.y)**2);
+                    
+                    if (!ball.holder && distKeBola < 130) {
+                        // Jika bola bergulir bebas dekat bot lawan, mereka langsung lari cepat memotong jalur bola
+                        bot.targetX = ball.x; bot.targetY = ball.y;
+                    } else if (idx === 0 || distKeBola < 90) { 
+                        // Pressing ketat ke bola
+                        bot.targetX = ball.x; bot.targetY = ball.y;
+                    } else {
+                        // Melakukan marking ke pemain kita
+                        bot.targetX = lineup[idx].x + 40; bot.targetY = lineup[idx].y;
+                    }
+                }
+
+                let dx = bot.targetX - bot.x; let dy = bot.targetY - bot.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist > 10) {
+                    let moveX = (dx/dist) * (bot.spd * 0.6); let moveY = (dy/dist) * (bot.spd * 0.6);
+                    bot.x += moveX; bot.y += moveY;
+                    bot.lastDx = moveX; bot.lastDy = moveY;
+                }
+
+                if (dist < 18 && !ball.holder && !isCountdown) {
+                    ball.holder = bot; bolaAktif = true;
+                }
+            });
+        }
+
+        function update() {
+            if (isPaused) return;
+
+            let lineup = myTeam.filter(p => p.status === "lineup");
+
+            if (isCountdown) {
+                countdownTimer--;
+                let sisaDetik = Math.ceil(countdownTimer / 60);
+                document.getElementById("status-display").classList.remove("hidden");
+                document.getElementById("status-display").innerHTML = `SIAP-SIAP...<br>KICK-OFF DALAM ${sisaDetik}`;
+                
+                if (giliranKickOff === "kita") {
+                    ball.holder = lineup[2]; 
+                    enemyTeam[1].x = 520; enemyTeam[1].y = 160; 
+                } else {
+                    ball.holder = enemyTeam[1]; 
+                    lineup[2].x = 330; lineup[2].y = 250; 
+                }
+
+                if (countdownTimer <= 0) { isCountdown = false; bolaAktif = true; document.getElementById("status-display").classList.add("hidden"); }
+                return;
+            }
+
+            if (bolaAktif && gameTimer > 0) { gameTimer--; updateTimerUI(); }
+
+            // FIX PERBAIKAN: Power charging berjalan konstan tanpa memedulikan apakah pemain diam atau lari bawa bola
+            if (isChargingPass || isChargingShoot) {
+                power += 4.0; if (power > MAX_POWER) power = MAX_POWER;
+            }
+
+            // PERBAIKAN UTAMA: Pemain tetap bisa berlari membawa bola sembari menekan tombol pass/shoot
+            let userPlayer = lineup[playerControlledIndex];
+            if (isJoystickActive) {
+                userPlayer.x += joystickVector.x * userPlayer.spd;
+                userPlayer.y += joystickVector.y * userPlayer.spd;
+                if(Math.abs(joystickVector.x) > 0.05 || Math.abs(joystickVector.y) > 0.05) {
+                    userPlayer.lastDx = joystickVector.x; userPlayer.lastDy = joystickVector.y;
+                }
+            }
+
+            userPlayer.x = Math.max(FIELD_LEFT, Math.min(FIELD_RIGHT, userPlayer.x));
+            userPlayer.y = Math.max(FIELD_TOP, Math.min(FIELD_BOTTOM, userPlayer.y));
+
+            // Logika Mengunci Bola di Depan Pemain
+            if (ball.holder) {
+                let normX = ball.holder.lastDx; let normY = ball.holder.lastDy;
+                let length = Math.sqrt(normX*normX + normY*normY);
+                if(length > 0) { normX /= length; normY /= length; }
+                
+                ball.x = ball.holder.x + (normX * 15); 
+                ball.y = ball.holder.y + (normY * 15);
+                ball.vx = 0; ball.vy = 0;
+            } else {
+                ball.x += ball.vx; ball.y += ball.vy;
+                ball.vx *= 0.95; ball.vy *= 0.95; 
+            }
+
+            let distKeBola = Math.sqrt((ball.x - userPlayer.x)**2 + (ball.y - userPlayer.y)**2);
+            if (distKeBola < 20 && !ball.holder) { ball.holder = userPlayer; }
+
+            updateAI();
+            cekAturanGawangDanOut();
+            updateDynamicControlsUI();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // LAPANGAN UTAMA
+            ctx.fillStyle = "#5dade2"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Garis Tepi Dalam Lapangan
+            ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 4;
+            ctx.strokeRect(FIELD_LEFT, FIELD_TOP, FIELD_RIGHT - FIELD_LEFT, FIELD_BOTTOM - FIELD_TOP);
+            
+            // Garis Tengah & Lingkaran
+            ctx.beginPath(); ctx.moveTo(400, FIELD_TOP); ctx.lineTo(400, FIELD_BOTTOM); ctx.stroke();
+            ctx.beginPath(); ctx.arc(400, 250, 65, 0, Math.PI * 2); ctx.stroke();
+
+            // KOTAK PENALTI KIRI & KANAN
+            ctx.strokeRect(FIELD_LEFT, 130, 80, 240); 
+            ctx.strokeRect(FIELD_RIGHT - 80, 130, 80, 240);
+
+            // STRUKTUR FULL GAWANG BELAKANG VISUAL TOP-DOWN
+            ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
+            // Gawang Kiri (Kita)
+            ctx.strokeRect(FIELD_LEFT - 35, 185, 35, 130);
+            ctx.fillStyle = "rgba(255,255,255,0.2)"; ctx.fillRect(FIELD_LEFT - 35, 185, 35, 130);
+            // Gawang Kanan (Lawan)
+            ctx.strokeRect(FIELD_RIGHT, 185, 35, 130);
+            ctx.fillRect(FIELD_RIGHT, 185, 35, 130);
+
+            let lineup = myTeam.filter(p => p.status === "lineup");
+            let userPlayer = lineup[playerControlledIndex];
+
+            // RENDER TIM KITA (BIRU)
+            lineup.forEach((p, idx) => {
+                ctx.fillStyle = p.color; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+                
+                ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.font = "bold 9px Arial"; ctx.textAlign = "center";
+                ctx.fillText(p.role, p.x, p.y + 23);
+
+                if(idx === playerControlledIndex) {
+                    ctx.strokeStyle = "#f1c40f"; ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI*2); ctx.stroke();
+                }
+            });
+
+            // POWER BAR CHARGING
+            if ((isChargingPass || isChargingShoot) && ball.holder === userPlayer) {
+                let barW = 34; let barH = 5;
+                let barX = userPlayer.x - barW / 2; let barY = userPlayer.y - 25;
+                ctx.fillStyle = "#333"; ctx.fillRect(barX, barY, barW, barH);
+                ctx.fillStyle = isChargingShoot ? "#e74c3c" : "#2ecc71";
+                ctx.fillRect(barX, barY, (power / MAX_POWER) * barW, barH);
+            }
+
+            // RENDER TIM LAWAN (MERAH)
+            enemyTeam.forEach(bot => { 
+                ctx.fillStyle = bot.color; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(bot.x, bot.y, 12, 0, Math.PI*2); ctx.fill(); ctx.stroke(); 
+                ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.font = "bold 9px Arial"; ctx.textAlign = "center";
+                ctx.fillText(bot.role, bot.x, bot.y + 23);
+            });
+
+            // RENDER BOLA LINGKARAN PUTIH DI DEPAN PEMAIN
+            ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "#000000"; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        }
+
+        function cekAturanGawangDanOut() {
+            // Deteksi Gol Gawang Kiri (Lawan mencetak skor)
+            if (ball.x <= FIELD_LEFT && ball.y >= 185 && ball.y <= 315) {
+                scoreLawan++; giliranKickOff = "kita"; pemicuKickOff("GOL UNTUK LAWAN!");
+                document.getElementById("score").innerText = `${scoreKita} - ${scoreLawan}`;
+                return;
+            }
+            // Deteksi Gol Gawang Kanan (Kita mencetak skor)
+            if (ball.x >= FIELD_RIGHT && ball.y >= 185 && ball.y <= 315) {
+                scoreKita++; giliranKickOff = "lawan"; pemicuKickOff("GOL UNTUK KITA!");
+                document.getElementById("score").innerText = `${scoreKita} - ${scoreLawan}`;
+                return;
+            }
+
+            // Bola Keluar Lapangan
+            if (ball.y < FIELD_TOP || ball.y > FIELD_BOTTOM || ball.x < FIELD_LEFT || ball.x > FIELD_RIGHT) {
+                giliranKickOff = (ball.x < 400) ? "kita" : "lawan";
+                pemicuKickOff("BOLA OUT! Mengatur posisi...");
+            }
+        }
+
+        function pemicuKickOff(msg) {
+            let lineup = myTeam.filter(p => p.status === "lineup");
+            bolaAktif = false; ball.holder = null; power = 0;
+            isChargingPass = false; isChargingShoot = false;
+            ball.x = 400; ball.y = 250; ball.vx = 0; ball.vy = 0;
+            countdownTimer = 90; isCountdown = true;
+            
+            lineup[0].x = 250; lineup[0].y = 250;
+            lineup[1].x = 380; lineup[1].y = 140;
+            lineup[2].x = 350; lineup[2].y = 250;
+
+            enemyTeam[0].x = 600; enemyTeam[0].y = 250;
+            enemyTeam[1].x = 480; enemyTeam[1].y = 160;
+            enemyTeam[2].x = 450; enemyTeam[2].y = 340;
+        }
+
+        function updateTimerUI() {
+            let totalDetik = Math.ceil(gameTimer / 60);
+            let m = Math.floor(totalDetik / 60); let s = totalDetik % 60;
+            document.getElementById("timer").innerText = `${m}:${s < 10 ? '0' : ''}${s}`;
+            if (gameTimer <= 0) akhiriGame("WAKTU HABIS!");
+        }
+
+        function updateDynamicControlsUI() {
+            const btnJ = document.getElementById("mobile-btn-j");
+            const btnK = document.getElementById("mobile-btn-k");
+            let lineup = myTeam.filter(p => p.status === "lineup");
+            let userPlayer = lineup[playerControlledIndex];
+            if (ball.holder === userPlayer) { btnJ.innerText = "TAHAN: PASS"; btnK.innerText = "TAHAN: SHOOT"; } 
+            else { btnJ.innerText = "SWITCH PEMAIN"; btnK.innerText = "TACKLE / REBUT"; }
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            const modal = document.getElementById("tactics-modal");
+            if (isPaused) { 
+                modal.classList.remove("hidden"); 
+                initSquadMenu(); 
+            } else { 
+                modal.classList.add("hidden"); 
+            }
+        }
+
+        function initSquadMenu() {
+            const outSelect = document.getElementById("sub-out");
+            const inSelect = document.getElementById("sub-in");
+            outSelect.innerHTML = ""; inSelect.innerHTML = "";
+            
+            myTeam.forEach(p => {
+                let opt = `<option value="${p.id}">${p.name} [${p.role}]</option>`;
+                if (p.status === "lineup") outSelect.innerHTML += opt;
+                else inSelect.innerHTML += opt;
+            });
+        }
+
+        function lakukanSubstitusi() {
+            let outId = parseInt(document.getElementById("sub-out").value);
+            let inId = parseInt(document.getElementById("sub-in").value);
+            
+            let pOut = myTeam.find(p => p.id === outId);
+            let pIn = myTeam.find(p => p.id === inId);
+            
+            pIn.x = pOut.x; pIn.y = pOut.y;
+            pIn.status = "lineup"; 
+            pOut.status = "bench";
+            
+            initSquadMenu();
+            alert(`Pergantian Berhasil: ${pIn.name} masuk menggantikan ${pOut.name}!`);
+        }
+
+        function akhiriGame(pemenang) { isPaused = true; document.getElementById("status-display").classList.remove("hidden"); document.getElementById("status-display").innerText = `GAME OVER\n${pemenang}`; }
+        function mainLoop() { update(); draw(); requestAnimationFrame(mainLoop); }
+
+        mainLoop();
+    </script>
+</body>
+</html>
